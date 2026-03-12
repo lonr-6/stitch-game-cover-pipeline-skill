@@ -1,0 +1,82 @@
+name: live-export-smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      html_url:
+        description: "Live Stitch HTML export URL"
+        required: true
+        type: string
+      screenshot_url:
+        description: "Optional live Stitch screenshot export URL"
+        required: false
+        type: string
+      project_id:
+        description: "Optional Stitch project ID"
+        required: false
+        type: string
+      screen_id:
+        description: "Optional Stitch screen ID"
+        required: false
+        type: string
+      title:
+        description: "Optional screen title"
+        required: false
+        type: string
+      allow_zero_assets:
+        description: "Allow the workflow to pass when zero reusable assets are extracted"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run live export smoke validation
+        env:
+          HTML_URL: ${{ inputs.html_url }}
+          SCREENSHOT_URL: ${{ inputs.screenshot_url }}
+          PROJECT_ID: ${{ inputs.project_id }}
+          SCREEN_ID: ${{ inputs.screen_id }}
+          TITLE: ${{ inputs.title }}
+          ALLOW_ZERO_ASSETS: ${{ inputs.allow_zero_assets }}
+        run: |
+          args=(--html-url "$HTML_URL" --out-dir "./artifacts/live-export-smoke")
+
+          if [ -n "$SCREENSHOT_URL" ]; then
+            args+=(--screenshot-url "$SCREENSHOT_URL")
+          fi
+
+          if [ -n "$PROJECT_ID" ]; then
+            args+=(--project-id "$PROJECT_ID")
+          fi
+
+          if [ -n "$SCREEN_ID" ]; then
+            args+=(--screen-id "$SCREEN_ID")
+          fi
+
+          if [ -n "$TITLE" ]; then
+            args+=(--title "$TITLE")
+          fi
+
+          if [ "$ALLOW_ZERO_ASSETS" = "true" ]; then
+            args+=(--allow-zero-assets)
+          fi
+
+          python skill/scripts/run_live_export_smoke.py "${args[@]}"
+
+      - name: Upload smoke artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-export-smoke
+          path: artifacts/live-export-smoke

@@ -36,24 +36,31 @@
 
 ```text
 .
+├── .github/
+│   └── workflows/
+│       ├── ci.yml
+│       └── live-export-smoke.yml
 ├── README.md
 ├── LICENSE
 ├── tests/
 │   ├── helpers.py
 │   ├── test_build_cover_manifest.py
 │   ├── test_download_stitch_exports.py
-│   └── test_extract_stitch_html_assets.py
+│   ├── test_extract_stitch_html_assets.py
+│   └── test_run_live_export_smoke.py
 └── skill/
     ├── SKILL.md
     ├── agents/
     │   └── openai.yaml
     ├── references/
     │   ├── prompt-templates.md
+    │   ├── release-checklist.md
     │   └── stitch-mcp-runbook.md
     └── scripts/
         ├── build_cover_manifest.py
         ├── download_stitch_exports.py
-        └── extract_stitch_html_assets.py
+        ├── extract_stitch_html_assets.py
+        └── run_live_export_smoke.py
 ```
 
 ## 安装方式
@@ -192,6 +199,41 @@ python skill/scripts/build_cover_manifest.py --assets-json ./assets.json --out .
 ```bash
 python -m unittest discover -s tests -p "test_*.py"
 ```
+
+## 发布前验证
+
+这个仓库现在有两层自动化验证：
+
+- `ci`
+  - 在 `push` 和 `pull_request` 时运行单元测试
+- `live-export-smoke`
+  - 在 GitHub Actions 中手动触发
+  - 接受真实的 Stitch 导出 URL
+  - 从下载导出文件一路验证到 `assets.json`、资源下载、`cover-manifest.json`
+
+手动 smoke workflow 的定位是：
+
+- 验证这个仓库自己负责的部分是否还能处理真实导出
+- 不是替代真实 agent runtime 里的 MCP 调用
+
+也就是说，GitHub Actions 可以验证：
+
+- export URL 下载
+- HTML 资源提取
+- manifest 生成
+
+但它不能直接替代真实 Codex 或 Claude 运行时里的 Stitch MCP 工具调用。
+
+如果你要发布修改了 full pipeline 文档或脚本的版本，建议按下面顺序做：
+
+1. 本地跑单元测试
+2. 等 `ci` 通过
+3. 用真实 Stitch 导出 URL 触发一次 `live-export-smoke`
+4. 在真实 agent 环境里再手动走一遍 `generate -> get_screen -> export -> extract`
+
+更详细的维护说明见：
+
+- `skill/references/release-checklist.md`
 
 ## License
 
