@@ -1,0 +1,4 @@
+interface:
+  display_name: "Stitch Game Cover Pipeline"
+  short_description: "Extract Stitch cover art and batch-map cover_image"
+  default_prompt: "Use $stitch-game-cover-pipeline to extract reusable game cover assets from a Stitch HTML export and prepare a cover_image batch manifest."
