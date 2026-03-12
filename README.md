@@ -2,23 +2,35 @@
 
 这是一个可复用的 Codex skill，用来把 Stitch 生成页面中的游戏插图，整理成可直接回填到业务数据里的 `cover_image` 资源。
 
-这个项目解决的是一个很具体但很常见的问题：
+这个仓库现在支持两种运行模式：
+
+- `Full pipeline mode`
+  - 运行环境具备 Stitch MCP
+  - 由 agent 先生成 Stitch 实验板，再读取 screen 导出信息，再下载 HTML 和截图，再提图和生成 manifest
+- `Fallback mode`
+  - 没有 Stitch MCP，但已经有 Stitch 导出的 HTML
+  - 直接从 HTML 开始提图
+
+## 这个 skill 解决什么问题
+
+它解决的是一条很具体但很常见的资产流程：
 
 - 想用 Stitch 批量生成游戏封面
-- 但不想靠人工一张张截图裁切
+- 不想靠人工一张张截图裁切
 - 希望优先从 Stitch 导出的 HTML 中直接提取真实图片链接
-- 希望把提图、压缩、映射、回填整理成稳定工作流
+- 希望把生成、导出、提图、映射整理成稳定工作流
 
-## 这个 skill 做什么
+## 这个 skill 现在做什么
 
-它主要约束和指导下面这条流程：
+完整流程如下：
 
 1. 用 Stitch 生成 `6-8` 张卡片的实验板
-2. 优先检查 HTML 中是否包含可直接下载的图片资源
-3. 优先下载真实图片，而不是裁整页截图
-4. 把图片压缩成适合小程序卡片使用的 `webp/png`
-5. 基于 `game_id` 生成批次 manifest
-6. 把最终 `cover_image` 回填到内容数据源
+2. 读取 Stitch `screen` 的 HTML 和 screenshot 下载地址
+3. 把 HTML 和 screenshot 落到本地批次目录
+4. 优先检查 HTML 中是否包含可直接下载的图片资源
+5. 优先下载真实图片，而不是裁整页截图
+6. 基于提取结果生成 manifest skeleton
+7. 把最终 `cover_image` 回填到业务数据源
 
 ## 项目结构
 
@@ -26,14 +38,21 @@
 .
 ├── README.md
 ├── LICENSE
-├── .gitignore
+├── tests/
+│   ├── helpers.py
+│   ├── test_build_cover_manifest.py
+│   ├── test_download_stitch_exports.py
+│   └── test_extract_stitch_html_assets.py
 └── skill/
     ├── SKILL.md
     ├── agents/
     │   └── openai.yaml
     ├── references/
-    │   └── prompt-templates.md
+    │   ├── prompt-templates.md
+    │   └── stitch-mcp-runbook.md
     └── scripts/
+        ├── build_cover_manifest.py
+        ├── download_stitch_exports.py
         └── extract_stitch_html_assets.py
 ```
 
@@ -53,11 +72,28 @@ Windows 常见路径示例：
 C:\Users\USER\.codex\skills\stitch-game-cover-pipeline
 ```
 
+## 运行前提
+
+### Full pipeline mode
+
+需要：
+
+- 运行环境具备 Stitch MCP
+- agent 可以调用 Stitch 的 `create_project`、`generate_screen_from_text`、`get_screen`
+- `get_screen` 返回 `htmlCode.downloadUrl` 和 `screenshot.downloadUrl`
+
+### Fallback mode
+
+只需要：
+
+- 一份现成的 Stitch HTML 导出
+
 ## 使用方式
 
 当你需要做下面这些事情时，触发这个 skill：
 
 - 为游戏库批量生成封面图
+- 让 agent 自动走完 Stitch 生成和 HTML 导出
 - 验证 Stitch 页面里有没有可提取的真实图片
 - 判断一张实验板应该放多少个游戏最稳
 - 为内容库准备 `cover_image` 回填批次
@@ -65,7 +101,54 @@ C:\Users\USER\.codex\skills\stitch-game-cover-pipeline
 典型调用语句：
 
 ```text
-Use $stitch-game-cover-pipeline to extract reusable game cover assets from a Stitch HTML export and prepare a cover_image batch manifest.
+Use $stitch-game-cover-pipeline to generate a Stitch cover board, export its HTML, extract reusable image assets, and prepare a cover manifest.
+```
+
+## Full pipeline mode 的推荐执行顺序
+
+1. 用 Stitch MCP 生成一张 `6-8` 卡片的实验板
+2. 调用 `get_screen` 读取：
+   - `htmlCode.downloadUrl`
+   - `screenshot.downloadUrl`
+3. 落盘导出文件：
+
+```bash
+python skill/scripts/download_stitch_exports.py \
+  --html-url "<html_download_url>" \
+  --screenshot-url "<screenshot_download_url>" \
+  --out-dir "./batch" \
+  --project-id "<project_id>" \
+  --screen-id "<screen_id>" \
+  --title "Game Cover Lab"
+```
+
+4. 提取 HTML 中的图片资源：
+
+```bash
+python skill/scripts/extract_stitch_html_assets.py \
+  "./batch/game-cover-lab.html" \
+  --out "./batch/assets.json" \
+  --download-dir "./batch/assets"
+```
+
+5. 生成 manifest skeleton：
+
+```bash
+python skill/scripts/build_cover_manifest.py \
+  --assets-json "./batch/assets.json" \
+  --out "./batch/cover-manifest.json" \
+  --source-mode "stitch_html_direct"
+```
+
+如果提取数是 `0`，不要直接切截图，优先回到 Stitch 重新生成一版低密度实验板。
+
+## Fallback mode 的执行顺序
+
+如果你已经有 Stitch HTML 导出，直接从这里开始：
+
+```bash
+python skill/scripts/extract_stitch_html_assets.py ./screen.html --out ./assets.json --download-dir ./assets
+python skill/scripts/build_cover_manifest.py --assets-json ./assets.json --out ./cover-manifest.json
 ```
 
 ## 设计原则
@@ -89,7 +172,7 @@ Use $stitch-game-cover-pipeline to extract reusable game cover assets from a Sti
 - appid
 - password
 
-这个 skill 的目标是提供方法和脚本，不绑定任何私有账号凭据。
+这个 skill 的目标是提供方法、脚本和编排方式，不绑定任何私有账号凭据。
 
 如果你在自己的业务项目中记录了 Stitch 的 `project_id`、`screen_id` 或实验文档，请不要在未经检查的情况下把这些业务文档一并公开。
 
@@ -101,6 +184,14 @@ Use $stitch-game-cover-pipeline to extract reusable game cover assets from a Sti
 - 活动玩法卡片配图
 - 需要从 Stitch HTML 中拆出独立插图的场景
 - 需要批量、低包体、可追踪回填的内容资产流程
+
+## 测试
+
+运行：
+
+```bash
+python -m unittest discover -s tests -p "test_*.py"
+```
 
 ## License
 
