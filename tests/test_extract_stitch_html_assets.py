@@ -51,6 +51,49 @@ class ExtractStitchHtmlAssetsTests(unittest.TestCase):
 
         self.assertEqual([], assets)
 
+    def test_parse_html_extracts_url_from_layered_background_image(self):
+        html = """
+        <html>
+          <body>
+            <div
+              data-alt="Layered Hero"
+              style="background-image: linear-gradient(rgba(255,255,255,0.8), rgba(255,255,255,0.8)), url('https://example.com/layered.png');"
+            ></div>
+          </body>
+        </html>
+        """
+        with local_temp_dir("extract-") as tmp_dir:
+            html_path = tmp_dir / "screen.html"
+            html_path.write_text(html, encoding="utf-8")
+
+            assets = extract_module.parse_html(html_path)
+
+        self.assertEqual(1, len(assets))
+        self.assertEqual("background-image", assets[0]["source_type"])
+        self.assertEqual("https://example.com/layered.png", assets[0]["url"])
+        self.assertEqual("Layered Hero", assets[0]["alt"])
+
+    def test_parse_html_extracts_url_from_background_property(self):
+        html = """
+        <html>
+          <body>
+            <div
+              data-alt="Background Shorthand"
+              style="background: linear-gradient(rgba(0,0,0,0.1), rgba(0,0,0,0.1)), url('https://example.com/shorthand.png') center / cover no-repeat;"
+            ></div>
+          </body>
+        </html>
+        """
+        with local_temp_dir("extract-") as tmp_dir:
+            html_path = tmp_dir / "screen.html"
+            html_path.write_text(html, encoding="utf-8")
+
+            assets = extract_module.parse_html(html_path)
+
+        self.assertEqual(1, len(assets))
+        self.assertEqual("https://example.com/shorthand.png", assets[0]["url"])
+        self.assertEqual("Background Shorthand", assets[0]["alt"])
+
 
 if __name__ == "__main__":
     unittest.main()

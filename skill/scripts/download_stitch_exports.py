@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import unicodedata
 import urllib.request
@@ -13,6 +14,22 @@ def slugify(value: str) -> str:
     slug = "".join(ch if ch.isalnum() else "-" for ch in ascii_only.lower())
     slug = "-".join(part for part in slug.split("-") if part)
     return slug or "stitch-screen"
+
+
+def stable_text_suffix(value: str | None) -> str:
+    if not value:
+        return ""
+    return hashlib.sha1(value.encode("utf-8")).hexdigest()[:8]
+
+
+def screen_id_suffix(screen_id: str | None) -> str:
+    if not screen_id:
+        return ""
+    segment = screen_id.strip().rstrip("/").split("/")[-1]
+    normalized = slugify(segment)
+    if normalized != "stitch-screen":
+        return normalized[:8]
+    return stable_text_suffix(segment)
 
 
 def guess_extension(url: str, content_type: str, default_extension: str) -> str:
@@ -41,10 +58,16 @@ def download_file(url: str, base_target: Path, default_extension: str) -> Path:
 
 
 def build_base_name(title: str | None, screen_id: str | None) -> str:
+    suffix = screen_id_suffix(screen_id)
     if title:
-        return slugify(title)
-    if screen_id:
-        return f"screen-{screen_id[:8]}"
+        title_slug = slugify(title)
+        if suffix:
+            return f"{title_slug}-{suffix}"
+        if title_slug != "stitch-screen":
+            return title_slug
+        return f"screen-{stable_text_suffix(title)}"
+    if suffix:
+        return f"screen-{suffix}"
     return "stitch-screen"
 
 
@@ -82,8 +105,8 @@ def download_exports(
     }
 
     metadata_path = (out_dir / f"{base_name}-screen-metadata.json").resolve()
-    metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     metadata["metadata_file"] = str(metadata_path)
+    metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return metadata
 
 

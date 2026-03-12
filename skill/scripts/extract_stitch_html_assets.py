@@ -8,8 +8,12 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 
-BACKGROUND_URL_PATTERN = re.compile(
-    r"background-image\s*:\s*url\((['\"]?)(https?://[^)'\"]+)\1\)",
+BACKGROUND_DECLARATION_PATTERN = re.compile(
+    r"(?:^|;)\s*(background(?:-image)?)\s*:\s*([^;]+)",
+    re.IGNORECASE,
+)
+CSS_URL_PATTERN = re.compile(
+    r"url\((['\"]?)([^)'\"\s]+)\1\)",
     re.IGNORECASE,
 )
 
@@ -25,6 +29,19 @@ def slugify(value: str) -> str:
 def looks_like_image_url(url: str) -> bool:
     parsed = urlparse(url)
     return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
+
+def extract_background_image_urls(style: str):
+    urls = []
+
+    for match in BACKGROUND_DECLARATION_PATTERN.finditer(style or ""):
+        value = match.group(2)
+        for url_match in CSS_URL_PATTERN.finditer(value):
+            url = url_match.group(2).strip()
+            if looks_like_image_url(url):
+                urls.append(url)
+
+    return urls
 
 
 class StitchParser(HTMLParser):
@@ -45,16 +62,14 @@ class StitchParser(HTMLParser):
         if not style:
             return
 
-        for match in BACKGROUND_URL_PATTERN.finditer(style):
-            url = match.group(2).strip()
-            if looks_like_image_url(url):
-                self.assets.append(
-                    {
-                        "source_type": "background-image",
-                        "url": url,
-                        "alt": alt,
-                    }
-                )
+        for url in extract_background_image_urls(style):
+            self.assets.append(
+                {
+                    "source_type": "background-image",
+                    "url": url,
+                    "alt": alt,
+                }
+            )
 
 
 def parse_html(html_path: Path):
